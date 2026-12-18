@@ -4,7 +4,6 @@ Capa sin interfaz: la usan las tres pestañas y las pruebas.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from . import formato as F

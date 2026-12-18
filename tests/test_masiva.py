@@ -1,7 +1,5 @@
 """Pestaña 2 (conversión masiva) y lógica de pegado."""
-import tkinter as tk
 
-import pytest
 
 from coordenadas.core.constantes import Metodo
 from coordenadas.core.servicio import convertir_fila, interpretar_pegado, textos_fila

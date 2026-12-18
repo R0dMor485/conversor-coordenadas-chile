@@ -36,7 +36,7 @@ class DialogoAjustes(tk.Toplevel):
         self.v_sep = tk.StringVar(value=op.separador_decimal)
         self.v_pos = tk.BooleanVar(value=op.positivos_sur_oeste)
 
-        ph, sep = u(24), u(T.sep)
+        ph = u(24)
         cuerpo = ttk.Frame(self, style="Blanco.TFrame", padding=(ph, u(22), ph, u(16)))
         cuerpo.pack(side="top", fill="both", expand=True)
         cuerpo.columnconfigure(0, weight=1)

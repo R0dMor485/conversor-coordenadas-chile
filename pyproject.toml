@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+extend-exclude = ["docs", "oraculo", "original", "build", "dist", ".venv", "tools"]
+
+[tool.ruff.lint]
+# Errores reales: pyflakes (F), pycodestyle (E, W). El largo de línea y los nombres de una letra son
+# decisiones de estilo del proyecto, no errores.
+select = ["E", "F", "W"]
+ignore = ["E501", "E741", "E702"]

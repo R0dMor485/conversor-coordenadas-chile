@@ -1,8 +1,6 @@
 """Pruebas de la interfaz (ventana real de Tk, sin interacción humana)."""
 import json
-import tkinter as tk
 
-import pytest
 
 from coordenadas import config
 from coordenadas.core.constantes import Metodo

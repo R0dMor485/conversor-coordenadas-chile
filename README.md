@@ -28,6 +28,9 @@ ejecutar desde el código); si no se puede escribir, la aplicación sigue sin er
 .venv\Scripts\python -m pytest -q -m "lento or not lento" & rem incluye 100 000 filas xlsx (~40 s)
 ```
 
+La revisión de código es `.venv\Scripts\python -m ruff check src tests` (reglas en `pyproject.toml`); ambas, ruff y pytest,
+corren en GitHub Actions (`.github/workflows/pruebas.yml`).
+
 Incluye pruebas golden contra salidas del programa original (`oraculo/`), contra PROJ (pyproj) y de la interfaz. Resultados por fase: [docs/progreso.md](docs/progreso.md).
 
 ## Construir
