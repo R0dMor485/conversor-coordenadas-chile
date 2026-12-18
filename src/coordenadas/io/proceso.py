@@ -21,6 +21,7 @@ from ..core.constantes import Metodo, obtener_datum
 from ..core.conversion import Resultado, convertir_geo, convertir_utm, hay_cambio_datum
 from ..core.errores import ErrorCoordenada, ErrorEntrada
 from ..core.parseo import parse_angulo, parse_gms_campos, parse_utm, parse_zona
+from .exportar import punto_desde_resultado
 from .excel_io import ColumnaSalida, Salida, a_texto, contar_filas, escribir_copia, leer_filas, tipo_archivo
 
 CAMPOS = {
@@ -47,6 +48,7 @@ class ConfigProceso:
     decimales_grados: int = 6
     separador_decimal: str = "."
     fila_encabezado: int | None = 0  # 0-based; None = sin encabezado
+    col_nombre: int | None = None  # columna opcional con el nombre del punto (solo para exportar)
 
 
 @dataclass
@@ -57,6 +59,7 @@ class Resumen:
     cancelado: bool = False
     destino: Path | None = None
     errores_ejemplo: list = field(default_factory=list)  # (fila 1-based, motivo)
+    puntos: list = field(default_factory=list)  # exportar.Punto de cada fila convertida
 
 
 def _num(v) -> float | None:
@@ -241,6 +244,8 @@ def procesar_archivo(
         try:
             r = convertir_fila_archivo(fila, cfg)
             salida.valores[i] = valores_salida(r, cfg, como_texto) + ["OK"]
+            res.puntos.append(punto_desde_resultado(
+                a_texto(_celda(fila, cfg.col_nombre)) if cfg.col_nombre is not None else "", i + 1, r))
             res.ok += 1
         except ErrorCoordenada as e:
             salida.valores[i] = [""] * n_vals + [e.mensaje]

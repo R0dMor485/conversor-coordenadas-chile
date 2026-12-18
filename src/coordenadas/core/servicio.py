@@ -4,6 +4,7 @@ Capa sin interfaz: la usan las tres pestañas y las pruebas.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from . import formato as F
@@ -175,23 +176,46 @@ class FilaPegadaUtm:
     este: str
     huso: str
     datum: str
+    nombre: str = ""
+
+
+def _parece_numero(texto: str) -> bool:
+    """¿Se leería como un número (el mismo análisis que el Norte, con unidades, separadores y signo)?"""
+    from .parseo import candidatos_numero
+
+    try:
+        candidatos_numero(texto)
+    except ErrorCoordenada:
+        return False
+    return True
 
 
 def interpretar_pegado_utm(texto: str) -> list[FilaPegadaUtm]:
-    """Filas pegadas con el orden Norte, Este, Huso, Datum (tabulador, punto y coma, ", " o espacios).
-    El datum es el resto de la línea (admite "WGS 84"). Se omiten líneas vacías y encabezados."""
+    """Filas pegadas: [Nombre,] Norte, Este, Huso, Datum (tabulador, punto y coma, ", " o espacios).
+
+    El nombre es opcional. Con tabulador, ";" o ", " cada celda es un campo: con 5 o más campos el primero es el
+    nombre (puede venir vacío o numérico); con 4, el primero es el Norte, salvo que no parezca un número (nombre
+    sin datum). Una celda vacía sobrante al final (Excel) no cuenta como campo si el primero es un número. Con espacios no se pueden contar campos (el datum puede ser "WGS 84"), de modo que el primer campo
+    es el nombre solo si no parece un número. El datum es el resto de la línea. Se omiten líneas vacías y
+    encabezados."""
     from .parseo import dividir_linea
 
     filas: list[FilaPegadaUtm] = []
     for linea in texto.splitlines():
         if not linea.strip():
             continue
+        con_delimitador = "\t" in linea or ";" in linea or ", " in linea
         # tabulador, ";" o ", " separan campos (conservan los vacíos); si no, se separa por espacios
-        campos = dividir_linea(linea) if ("\t" in linea or ";" in linea or ", " in linea) else linea.split()
+        campos = dividir_linea(linea) if con_delimitador else linea.split()
+        nombre = ""
+        if campos and ((con_delimitador and len(campos) >= 5 and not (
+                            _parece_numero(campos[0]) and not any(campos[4:])))  # "N E H D" + celda vacía final
+                       or (len(campos) >= 2 and campos[0].strip() and not _parece_numero(campos[0]))):
+            nombre, campos = campos[0], campos[1:]
         if not any(ch.isdigit() for ch in "".join(campos[:3])):
             continue  # encabezado
-        campos = campos + [""] * (4 - len(campos)) if len(campos) < 4 else campos[:3] + [" ".join(campos[3:])]
-        filas.append(FilaPegadaUtm(*campos[:4]))
+        campos = campos + [""] * (4 - len(campos)) if len(campos) < 4 else campos[:3] + [" ".join(campos[3:]).strip()]
+        filas.append(FilaPegadaUtm(*campos[:4], nombre=nombre))
     return filas
 
 

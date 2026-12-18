@@ -3,7 +3,7 @@
 Conversor de datum y coordenadas para Chile (SIRGAS-Chile/WGS84, PSAD56, SAD69) que reemplaza a
 `Datum_datum.exe` del IGM. Mismo método (traslación de 3 parámetros por franjas de latitud), dos variantes
 seleccionables ("Tabla IGM vigente" y "Réplica Datum_datum.exe"), y tres pestañas: un punto (UTM, decimal o GMS),
-conversión masiva (pegar/copiar) y archivos Excel/csv, estas dos solo con coordenadas UTM. Detalle del método y diferencias: [docs/METODO.md](docs/METODO.md).
+conversión masiva (pegar/copiar) y archivos Excel/csv, estas dos solo con coordenadas UTM y con campo Nombre y exportación a CSV (QGIS) y KMZ (Google Earth). Detalle del método y diferencias: [docs/METODO.md](docs/METODO.md).
 La interfaz (tema sv-ttk y sistema visual propio, escalado de pantalla, diálogo Ajustes) está descrita en
 [docs/INTERFAZ.md](docs/INTERFAZ.md), con las capturas de cada estado en `docs/ui_capturas/`.
 
@@ -55,7 +55,7 @@ verifica los resultados antes de usarlos en trabajos con valor técnico o legal.
 
 ```
 src/coordenadas/core/   constantes, geodesia, utm, transformacion, conversion, parseo, formato, servicio (sin tkinter)
-src/coordenadas/io/     csv_io, excel_io, proceso
+src/coordenadas/io/     csv_io, excel_io, proceso, exportar
 src/coordenadas/ui/     app, tema, componentes, imagenes, dialogo_ajustes, panel_salida, comun, tab_*
 tests/                  pruebas (pytest)
 docs/                   METODO.md, INTERFAZ.md, progreso.md, maqueta/ y ui_capturas/

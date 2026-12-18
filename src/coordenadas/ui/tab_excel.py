@@ -12,6 +12,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
+from ..io.exportar import escribir_csv_qgis, escribir_kmz, resumen_husos
 from ..io.excel_io import a_texto, leer_filas, letra_columna, listar_hojas, nombre_salida, tipo_archivo
 from ..io.proceso import CAMPOS, ConfigProceso, procesar_archivo
 from . import componentes as K
@@ -22,11 +23,12 @@ from .tema import T, u
 
 FORMATO = "utm"  # esta pestaña solo trabaja con coordenadas UTM
 ETIQ_CAMPO = {
-    "lat": "Latitud", "lon": "Longitud", "lat_g": "Lat. grados", "lat_m": "Lat. minutos", "lat_s": "Lat. segundos",
+    "nombre": "Nombre (opcional)", "lat": "Latitud", "lon": "Longitud", "lat_g": "Lat. grados", "lat_m": "Lat. minutos", "lat_s": "Lat. segundos",
     "lon_g": "Lon. grados", "lon_m": "Lon. minutos", "lon_s": "Lon. segundos", "norte": "Norte", "este": "Este", "zona": "Huso",
 }
 # Preselección por nombre de encabezado (visible y modificable en los combos).
 PATRONES = {
+    "nombre": r"^(nombre|name|punto|predio|pozo|id|c[oó]digo|codigo)\b",
     "lat": r"^(lat|latitud|latitude|y_?geo)\b", "lon": r"^(lon|long|longitud|longitude|x_?geo)\b",
     "norte": r"^(norte|n|y|north|northing|coord_?n)\b", "este": r"^(este|e|x|east|easting|coord_?e)\b",
     "zona": r"^(zona|huso|zone|uso)\b",
@@ -92,7 +94,7 @@ class TabExcel(ttk.Frame):
         tcol = K.Tarjeta(cont, "Columnas")
         tcol.grid(row=1, column=0, sticky="ew", padx=mh, pady=(sep, 0))
         cc = tcol.cuerpo
-        ttk.Label(cc, text="Coordenadas UTM: asigna la columna de Norte, Este y Huso.", style="Ayuda.TLabel").grid(
+        ttk.Label(cc, text="Coordenadas UTM: asigna la columna de Norte, Este y Huso. El nombre es opcional y solo sirve para exportar.", style="Ayuda.TLabel").grid(
             row=0, column=0, sticky="w")
         self.f_campos = ttk.Frame(cc, style="Blanco.TFrame")
         self.f_campos.grid(row=2, column=0, sticky="ew", pady=(sep, 0))
@@ -167,15 +169,22 @@ class TabExcel(ttk.Frame):
         self.b_ajustes.pack(side="left")
         self.b_convertir = K.boton(fa, "Convertir", self.iniciar, "Principal.TButton")
         self.b_cancelar = K.boton(fa, "Cancelar", self.cancelar.set, "Secundario.TButton", state="disabled")
+        self.b_kmz = K.boton(fa, "Exportar KMZ", self.exportar_kmz, "Secundario.TButton", state="disabled")
+        self.b_csv = K.boton(fa, "Exportar CSV", self.exportar_csv, "Secundario.TButton", state="disabled")
         self.b_convertir.pack(side="right")
         self.b_cancelar.pack(side="right", padx=(0, sc))
+        self.b_csv.pack(side="right", padx=(0, sc))
+        self.b_kmz.pack(side="right", padx=(0, sc))
+        # tabulación: Ajustes, Exportar KMZ, Exportar CSV, Cancelar, Convertir
+        self.b_kmz.lower(self.b_csv)
+        self.b_csv.lower(self.b_cancelar)
         self.b_cancelar.lower(self.b_convertir)
 
         self._construir_campos()
-        # el datum de salida no puede ser el de entrada cuando este es uno para todo el archivo
-        self.v_datum_in.trace_add("write", lambda *a: self._actualizar_exclusion())
-        self.v_datum_modo.trace_add("write", lambda *a: self._actualizar_exclusion())
-        self._actualizar_exclusion()
+        for v in (self.v_ruta, self.v_hoja, self.v_enc, self.v_zona_modo, self.v_zona_fija, self.v_datum_modo,
+                  self.v_datum_in, self.v_col_datum, *self.v_col.values()):
+            v.trace_add("write", lambda *a: self._invalidar_exportacion())
+        self.panel.v_datum.trace_add("write", lambda *a: self._invalidar_exportacion())
 
     # ------------------------------------------------------------------ mensajes
     def _ajustar_resumen(self, e) -> None:
@@ -294,18 +303,12 @@ class TabExcel(ttk.Frame):
     def _combos_columnas(self) -> list[ttk.Combobox]:
         return list(getattr(self, "_cbs", []))
 
-    def _actualizar_exclusion(self) -> None:
-        excluido = CLAVE_POR_ETIQUETA[self.v_datum_in.get()] if self.v_datum_modo.get() == "fijo" else None
-        if self.panel.excluir(excluido):
-            self.app.estado_temporal(f"Datum de salida cambiado a {self.panel.v_datum.get()}", tipo="info")
-            self.app.guardar_opciones()
-
     def _construir_campos(self) -> None:
         for w in self.f_campos.winfo_children():
             w.destroy()
         fmt = FORMATO
         valores = [SIN_COLUMNA] + self.columnas
-        campos = [c for c in CAMPOS[fmt] if c != "zona"]
+        campos = ["nombre"] + [c for c in CAMPOS[fmt] if c != "zona"]
         self._cbs = []
         sc = u(T.sep_campos)
         for k, campo in enumerate(campos):
@@ -350,7 +353,9 @@ class TabExcel(ttk.Frame):
             if idx is None:
                 raise ValueError(f"Asigne la columna de «{ETIQ_CAMPO[campo]}».")
             cols[campo] = idx
-        if len(set(cols.values())) != len(cols):
+        col_nombre = self._indice(self.v_col["nombre"].get())
+        todas = list(cols.values()) + ([col_nombre] if col_nombre is not None else [])
+        if len(set(todas)) != len(todas):
             raise ValueError("Hay una misma columna asignada a dos campos.")
         zona_fija = None
         if fmt == "utm" and self.v_zona_modo.get() == "fijo":
@@ -370,7 +375,7 @@ class TabExcel(ttk.Frame):
             formato=fmt, columnas=cols, datum_salida=self.panel.datum, formato_salida=self.panel.formato,
             zona_salida=self.panel.zona, metodo=op.metodo_enum, datum_fijo=datum_fijo, col_datum=col_datum,
             zona_fija=zona_fija, positivos_sur_oeste=op.positivos_sur_oeste, decimales_utm=op.decimales_utm,
-            decimales_grados=op.decimales_grados, separador_decimal=op.separador_decimal, fila_encabezado=self._fila_enc(),
+            decimales_grados=op.decimales_grados, separador_decimal=op.separador_decimal, fila_encabezado=self._fila_enc(), col_nombre=col_nombre,
         )
 
     def elegir_destino(self) -> None:
@@ -413,8 +418,10 @@ class TabExcel(ttk.Frame):
         self.app.op.ultimas["t3_datum_entrada"] = CLAVE_POR_ETIQUETA[self.v_datum_in.get()]
         self.app.guardar_opciones()
         self.cancelar.clear()
+        self.ultimo_resumen = None
         self.b_convertir.configure(state="disabled")
         self.b_cancelar.configure(state="normal")
+        self._estado_exportar()
         self.barra.configure(mode="determinate", value=0)
         self._mensaje("Procesando…", "info")
 
@@ -431,6 +438,63 @@ class TabExcel(ttk.Frame):
         self.hilo.start()
         self.after(100, self._sondear)
         return True
+
+    # ------------------------------------------------------------------ exportar (CSV para QGIS, KMZ para Google Earth)
+    def _invalidar_exportacion(self) -> None:
+        """Un cambio de archivo, hoja o columnas deja obsoleta la última conversión: hay que convertir de nuevo."""
+        if self.ultimo_resumen is not None:
+            self.ultimo_resumen = None
+        self._estado_exportar()
+
+    def _estado_exportar(self) -> None:
+        r = self.ultimo_resumen
+        ok = bool(r and r.puntos and not r.cancelado)
+        self.b_csv.configure(state="normal" if ok else "disabled")
+        self.b_kmz.configure(state="normal" if ok else "disabled")
+
+    def _destino_exportar(self, ext: str, titulo: str, tipo: str) -> str:
+        origen = Path(self.v_ruta.get())
+        return filedialog.asksaveasfilename(
+            parent=self, title=titulo, initialdir=str(origen.parent), initialfile=origen.stem + ext,
+            defaultextension=ext, filetypes=[(tipo, f"*{ext}")])
+
+    def _exportar(self, ext: str, ruta: str | None) -> bool:
+        r = self.ultimo_resumen
+        if r is None or not r.puntos:
+            self._mensaje("Primero convierte el archivo: se exporta lo convertido.", "aviso")
+            return False
+        if ext == ".kmz" and self.panel.datum != "SIRGAS":
+            self._mensaje("El KMZ se crea solo con datum de salida WGS84: cámbialo y vuelve a convertir.", "aviso")
+            return False
+        if ruta is None:
+            ruta = (self._destino_exportar(".csv", "Exportar CSV para QGIS como", "csv") if ext == ".csv" else
+                    self._destino_exportar(".kmz", "Exportar KMZ para Google Earth como", "KMZ"))
+            if not ruta:
+                return False
+        try:
+            if ext == ".csv":
+                escribir_csv_qgis(ruta, r.puntos, self.app.op.decimales_utm)
+            else:
+                escribir_kmz(ruta, r.puntos)
+        except OSError as e:
+            self._mensaje(f"No se pudo guardar {Path(ruta).name}: {e.strerror or e}. ¿Está abierto en otro programa?",
+                          "error")
+            return False
+        n = len(r.puntos)
+        lineas = [f"{'Exportado' if n == 1 else 'Exportados'} {n} {'punto' if n == 1 else 'puntos'}: {Path(ruta).name}"]
+        if r.error:
+            lineas.append(f"{r.error} {'fila con error omitida' if r.error == 1 else 'filas con error omitidas'}")
+        aviso = resumen_husos(r.puntos) if ext == ".csv" else None
+        if aviso:
+            lineas.append(aviso)
+        self._mensaje("\n".join(lineas), "aviso" if (aviso or r.error) else "ok", estado=lineas[0])
+        return True
+
+    def exportar_csv(self, ruta: str | None = None) -> bool:
+        return self._exportar(".csv", ruta)
+
+    def exportar_kmz(self, ruta: str | None = None) -> bool:
+        return self._exportar(".kmz", ruta)
 
     def _sondear(self) -> None:
         fin = None
@@ -460,6 +524,9 @@ class TabExcel(ttk.Frame):
         self.barra.configure(mode="determinate", value=0)
         self.b_convertir.configure(state="normal")
         self.b_cancelar.configure(state="disabled")
+        if fin[0] != "error":
+            self.ultimo_resumen = fin[1]
+        self._estado_exportar()
         if fin[0] == "error":
             self._mensaje(fin[1], "error")
             self.ultimo_resumen = None
@@ -478,7 +545,7 @@ class TabExcel(ttk.Frame):
                       estado=f"Copia guardada: {Path(r.destino).name}")
 
     def refrescar(self) -> None:
-        pass
+        self._invalidar_exportacion()  # un cambio de Ajustes (huso, método…) deja obsoleta la última conversión
 
     def al_cerrar(self) -> None:
         self.cancelar.set()

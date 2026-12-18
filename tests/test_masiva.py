@@ -64,8 +64,8 @@ def test_pegar_colorear_y_copiar(app):
     tags = [t.tree.item(str(i), "tags") for i in range(5)]
     assert tags[0] == "" and tags[1] == ("aviso",) and tags[2] == ("error",) and tags[3] == ("error",) and tags[4] == ""
     v0 = t.tree.item("0", "values")
-    assert [str(x) for x in v0[5:8]] == ["6318027", "337287", "19"]  # PSAD56 -> WGS84 (salida por defecto)
-    assert str(t.tree.item("2", "values")[8]) == "✕ Falta el datum."
+    assert [str(x) for x in v0[6:9]] == ["6318027", "337287", "19"]  # PSAD56 -> WGS84 (salida por defecto)
+    assert str(t.tree.item("2", "values")[9]) == "✕ Falta el datum."
     assert "OK" in t.l_resumen.cget("text") and "3 OK" not in t.l_resumen.cget("text")
     t.tree.selection_set("0")
     txt = t.texto_resultados(encabezados=True)
@@ -93,14 +93,14 @@ def test_datum_de_salida_y_ajustes_recalculan(app):
     t.pegar("6318400\t337470\t19\tPSAD56\n")
     assert t.tree.heading("r1", "text") == "Norte WGS84" and t.tree.heading("r3", "text") == "Huso"
     assert t.panel.selector is None and t.panel.formato == "utm"  # solo UTM: sin selector de formato
-    assert str(t.tree.item("0", "values")[5]) == "6318027"
+    assert str(t.tree.item("0", "values")[6]) == "6318027"
     t.panel.v_datum.set("SAD69")
     t.panel._cambio()
     assert t.tree.heading("r1", "text") == "Norte SAD69"
-    assert str(t.tree.item("0", "values")[5]) != "6318027"
+    assert str(t.tree.item("0", "values")[6]) != "6318027"
     assert t.texto_resultados(True).split("\r\n")[0] == "Norte SAD69\tEste SAD69\tHuso\tEstado"
     app.aplicar_ajustes(separador_decimal=",", decimales_utm=2)
-    assert "," in str(t.tree.item("0", "values")[5])
+    assert "," in str(t.tree.item("0", "values")[6])
 
 
 def test_edicion_de_celda(app):
@@ -117,7 +117,7 @@ def test_edicion_de_celda(app):
     t.editor[1].set("PSAD56")
     t._mover(1, 0)  # Enter: confirma y baja
     assert t.filas[0].res is not None and t.filas[0].res.nivel == "ok"
-    assert str(t.tree.item("0", "values")[5]) == "6318027"
+    assert str(t.tree.item("0", "values")[6]) == "6318027"
     t.tree.selection_set("0")
     t.borrar_seleccion()
     assert t.filas[0].res is None and t.filas[0].vacia()

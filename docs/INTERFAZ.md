@@ -13,7 +13,7 @@ capturas de cada estado (100 %, 125 % y 150 %) en `docs/ui_capturas/`.
 | `componentes.py` | `Tarjeta`, `SelectorSegmentado`, `CampoConError`, `FilaResultado`, `BarraEstado`, además de `Encabezado`, `AreaDesplazable`, `divisor`, `entrada`, `combo`, `boton`. |
 | `dialogo_ajustes.py` | Diálogo modal "Ajustes" (método, zona de salida, formato de números, entrada). |
 | `app.py` | Ventana principal: DPI, escala, geometría recordada, pestañas, barra de estado, `aplicar_ajustes()`. |
-| `tab_individual.py`, `tab_masiva.py`, `tab_excel.py` | Las tres pestañas. |
+| `tab_individual.py`, `tab_masiva.py`, `tab_excel.py` | Las tres pestañas (las dos últimas con Nombre y botones de exportar). |
 | `panel_salida.py`, `comun.py` | Datum y formato de salida compartidos; etiquetas de datum y método. |
 
 ## Comportamiento por pestaña
@@ -32,8 +32,11 @@ archivo y valores escritos no se recuerdan (`app.CLAVES_VENTANA`).
   cambia el formato o se proyecta sin cambio de datum).
 - "Copiar todo" copia `Norte ⇥ Este` (UTM) o `Latitud ⇥ Longitud` / `lat, lon` (decimal), sin huso ni datum.
 
-**Pestaña 2 (Conversión masiva), solo UTM.** Se pega `Norte, Este, Huso, Datum` (tabulador, `;`, `, ` o espacios;
-el datum es el resto de la línea). El datum de entrada se lee de **cada fila**: WGS84/SIRGAS/1984, PSAD56/1956,
+**Pestaña 2 (Conversión masiva), solo UTM.** Se pega `[Nombre,] Norte, Este, Huso, Datum` (tabulador, `;`, `, ` o
+espacios; el datum es el resto de la línea). El **Nombre** (primera columna, opcional) solo sirve para exportar: con
+tabulador, `;` o `, ` cinco o más campos significan que el primero es el nombre (puede ir vacío o ser numérico); con
+cuatro, el primero es el Norte. Con espacios no se pueden contar campos, así que el primer campo es un nombre solo si no
+parece un número (`P-01 6318400 337470 19 PSAD56`); para nombres numéricos o con espacios hay que pegar desde Excel. El datum de entrada se lee de **cada fila**: WGS84/SIRGAS/1984, PSAD56/1956,
 SAD69/1969; sin datum o desconocido, la fila es un error ("Falta el datum."). Solo se elige el datum de salida
 (WGS84 por defecto). Salida: `Norte WGS84`, `Este WGS84`, `Huso` y `Estado` (el nombre lleva el datum elegido).
 Si Norte y Este vienen invertidos se corrigen y la fila queda en amarillo. Una fila con coordenadas geográficas es
@@ -41,8 +44,22 @@ un error ("Se esperan coordenadas UTM").
 
 **Pestaña 3 (Archivo Excel), solo UTM.** Columnas de Norte, Este y Huso (columna o valor fijo) y datum de entrada
 (uno para todo el archivo o una columna, con los mismos nombres y años). El archivo nuevo agrega `Norte WGS84`,
-`Este WGS84`, `Huso` y `Estado` (el datum de salida da el nombre). Con datum de entrada fijo, ese datum no se ofrece
-como salida.
+`Este WGS84`, `Huso` y `Estado` (el datum de salida da el nombre). Los tres datums se ofrecen como salida, también el de
+entrada (WGS84 → WGS84 sirve para exportar un KMZ de puntos que ya están en WGS84). Un selector **Nombre (opcional)** (columna con encabezado `Nombre`, `Punto`, `Predio`, `Pozo`, `Id`…
+preseleccionada) va antes de Norte.
+
+**Exportar (pestañas 2 y 3).** Botones **Exportar CSV** y **Exportar KMZ** (siempre con «Guardar como»; la pestaña 3
+propone la carpeta del archivo de origen y solo los habilita tras una conversión, se invalidan al cambiar archivo,
+hoja o columnas). Exportan lo ya convertido: filas OK o con aviso; las filas con error se omiten y se informa cuántas.
+- **CSV (QGIS):** UTF-8 con BOM, delimitador `,`, punto decimal (sea cual sea el ajuste), columnas
+  `Nombre, Norte, Este, Datum, Huso`. Norte y Este llevan los decimales de Ajustes; `Huso` es el de salida de cada punto
+  (respeta un huso forzado en Ajustes). Si los puntos mezclan husos 18 y 19 se avisa (una capa de QGIS tiene un solo
+  sistema de coordenadas). `Datum` es el datum de salida elegido.
+- **KMZ (Google Earth):** zip con `doc.kml`; un marcador por punto con solo nombre y posición (`lon,lat,0`, el KML no
+  admite UTM; Google Earth lo muestra en UTM si así está configurado), con el ícono por defecto y el nombre visible. Solo
+  con datum de salida WGS84; si no, se pide cambiarlo.
+- Sin nombre, el KMZ rotula el punto con su número de fila (en la pestaña 3, la fila de la hoja); el CSV deja la celda
+  `Nombre` vacía. Lógica en `io/exportar.py`. En la pestaña 3, cambiar Ajustes también invalida la última conversión.
 
 `core/` e `io/` conservan el soporte de coordenadas geográficas; solo se quitó de la interfaz.
 

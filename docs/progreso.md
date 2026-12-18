@@ -169,3 +169,24 @@ normaliza; prueba de regresión que lee el portapapeles real de Windows); (2) í
 
 Suite tras U6: **653 pruebas pasan, 9 omitidas**. Ejecutables reconstruidos y verificados (autoprueba con tema
 `sun-valley-light`): onedir 26.6 MB (zip 11.6 MB), arranque 0.32 s; onefile 11.6 MB, arranque 1.2–1.5 s (última construcción: 0.32 s y 1.25 s).
+
+## U7 — Nombre del punto y exportación a CSV (QGIS) y KMZ (Google Earth) (2026-12-18)
+
+Pestañas 2 y 3: campo opcional **Nombre** antes de las coordenadas y botones **Exportar CSV** / **Exportar KMZ**
+(detalle en [INTERFAZ.md](INTERFAZ.md)). El CSV lleva `Nombre, Norte, Este, Datum, Huso` (UTM, sin lat/lon, porque QGIS
+y Google Earth del usuario trabajan en UTM WGS84); el KMZ, solo nombre y posición.
+
+Cambios fuera de `ui/`, aditivos: `core/servicio.py` (`interpretar_pegado_utm` admite un nombre inicial opcional;
+`FilaPegadaUtm.nombre` con valor por defecto, los pegados de cuatro columnas funcionan igual), `io/proceso.py`
+(`ConfigProceso.col_nombre` fuera de `CAMPOS`; `Resumen.puntos`) y `io/exportar.py` (nuevo). Ninguna tolerancia ni
+función de conversión modificada.
+
+Pruebas: 21 nuevas en `tests/test_exportar.py` (pegado con y sin nombre, CSV con tildes y comas en el nombre, KMZ de ida
+y vuelta con `&` y `<`, orden `lon,lat`, datum WGS84 obligatorio, huso forzado, pestaña 3 con conversión real e
+invalidación). 12 pruebas existentes de las pestañas 2 y 3 se desplazaron una columna (el nombre ocupa la posición 1);
+no cambia lo que verifican. Suite: **678 pruebas pasan, 9 omitidas** (las dos pruebas de pegado con celda vacía final y con unidades en el Norte
+protegen que un pegado de Excel con tabulador final no se lea como nombre). Capturas de t2 y t3 regeneradas a 100, 125 y 150 %.
+Ejecutables reconstruidos y verificados (`build.bat`): onedir 26.6 MB (zip 11.6 MB), arranque 0.31 s; onefile 11.6 MB, 1.19 s.
+
+Por decisión del usuario se quitó en la pestaña 3 la exclusión del datum de entrada como salida (U6): ahora se permite
+WGS84 → WGS84 (y el KMZ de puntos que ya están en WGS84). La pestaña 1 conserva su regla UTM → UTM.

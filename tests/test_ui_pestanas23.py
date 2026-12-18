@@ -59,7 +59,7 @@ def test_t2_encabezado_y_controles(app):
 def test_t2_columnas_norte_este_huso_datum(app):
     t = app.tabs[1]
     enc = [t.tree.heading(c, "text") for c in t.tree.cget("columns")]
-    assert enc == ["N°", "Norte", "Este", "Huso", "Datum", "Norte WGS84", "Este WGS84", "Huso", "Estado"]
+    assert enc == ["N°", "Nombre", "Norte", "Este", "Huso", "Datum", "Norte WGS84", "Este WGS84", "Huso", "Estado"]
     assert "Zona" not in enc
     t.panel.v_datum.set("PSAD56")
     t.panel._cambio()
@@ -81,7 +81,7 @@ def test_t2_filas_con_aviso_error_y_estado_con_icono(app):
     t = app.tabs[1]
     t.tree.focus("0")
     t.pegar("6318400\t337470\t19\tPSAD56\n337470\t6318400\t19\tPSAD56\n6318400\t337470\t19\t\n6318400\t337470\t19\tNAD27\n")
-    estado = [str(t.tree.item(str(i), "values")[8]) for i in range(4)]
+    estado = [str(t.tree.item(str(i), "values")[9]) for i in range(4)]
     assert estado[0] == "✓ OK" and estado[1].startswith("⚠ ") and estado[2] == "✕ Falta el datum."
     assert estado[3].startswith("✕ Datum «NAD27» desconocido")
     assert t.tree.item("0", "tags") == ""  # fila par sin aviso: fondo blanco
@@ -166,7 +166,7 @@ def test_t2_una_sola_fila(app):
     t.tree.focus("0")
     t.pegar("6318400\t337470\t19\tPSAD56\n")
     v = t.tree.item("0", "values")
-    assert [str(x) for x in v[1:5]] == ["6318400", "337470", "19", "PSAD56"] and str(v[8]) == "✓ OK"
+    assert [str(x) for x in v[2:6]] == ["6318400", "337470", "19", "PSAD56"] and str(v[9]) == "✓ OK"
     assert t.l_resumen.cget("text") == "1 fila · 1 OK · 0 avisos · 0 errores"
 
 

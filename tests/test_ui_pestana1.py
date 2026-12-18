@@ -334,7 +334,7 @@ def test_global_decimales_y_separador_en_las_tres_pestanas(app, tmp_path):
     n = t.o["norte"].get()
     assert n.split(",")[0] in ("6318026", "6318027") and len(n.split(",")[1]) == 2
     res, vals = _t2_fila(app, "6318400\t337470\t19\tPSAD56\n")
-    assert res.nivel == "ok" and "," in vals[5] and len(vals[5].split(",")[1]) == 2
+    assert res.nivel == "ok" and "," in vals[6] and len(vals[6].split(",")[1]) == 2
     fila = _csv_t3(app, tmp_path, CSV_UTM)
     assert "," in fila[3] and len(fila[3].split(",")[1]) == 2 and fila[-1] == "OK"
 
@@ -359,7 +359,7 @@ def test_global_zona_forzada_en_las_tres_pestanas(app, tmp_path):
     app.aplicar_ajustes(zona_salida="18")
     assert t.o["zona"].get() == "18" and int(t.o["este"].get()) > 800000  # recalculado en el huso 18
     res, vals = _t2_fila(app, "6318400\t337470\t19\tPSAD56\n")
-    assert vals[7] == "18"
+    assert vals[8] == "18"
     fila = _csv_t3(app, tmp_path, CSV_UTM)
     assert fila[5] == "18"
     app.aplicar_ajustes(zona_salida="auto")

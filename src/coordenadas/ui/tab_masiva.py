@@ -1,14 +1,17 @@
 """Pestaña 2: "Conversión masiva" (solo UTM; lista editable, sin archivos).
 
-Cada fila trae Norte, Este, Huso y Datum de entrada (el datum se lee de la propia fila: no hay selector);
-solo el datum de salida se elige. Salida: Norte, Este, Huso y Estado.
+Cada fila trae Nombre (opcional), Norte, Este, Huso y Datum de entrada (el datum se lee de la propia fila: no hay selector);
+solo el datum de salida se elige. Salida: Norte, Este, Huso y Estado. El nombre solo sirve para exportar
+(CSV para QGIS y KMZ para Google Earth).
 """
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+from pathlib import Path
+from tkinter import filedialog, ttk
 
 from ..core.formato import texto_tabulado
+from ..io.exportar import escribir_csv_qgis, escribir_kmz, punto_desde_resultado, resumen_husos
 from ..core.servicio import ResultadoFila, convertir_fila_utm, interpretar_pegado_utm, textos_fila
 from . import componentes as K
 from . import tema
@@ -17,14 +20,16 @@ from .panel_salida import PanelSalida
 from .tema import C, T, u
 
 FILAS_INICIALES = 30
-COLUMNAS = ("n", "norte", "este", "huso", "datum", "r1", "r2", "r3", "estado")
-EDITABLES = ("norte", "este", "huso", "datum")
-ANCHOS = {"n": 32, "norte": 108, "este": 96, "huso": 48, "datum": 84, "r1": 104, "r2": 100, "r3": 48, "estado": 120}
+COLUMNAS = ("n", "nombre", "norte", "este", "huso", "datum", "r1", "r2", "r3", "estado")
+EDITABLES = ("nombre", "norte", "este", "huso", "datum")
+ANCHOS = {"n": 32, "nombre": 120, "norte": 108, "este": 96, "huso": 48, "datum": 84, "r1": 104, "r2": 100, "r3": 48, "estado": 120}
 NUMERICAS = ("r1", "r2", "norte", "este")
 CENTRADAS = ("n", "huso", "r3")
+CARPETA_EXPORTAR = "t2_carpeta_exportar"
 SIMBOLO = {"ok": "✓", "aviso": "⚠", "error": "✕"}
 TEXTO_AYUDA = ("Pega tus coordenadas desde Excel con Ctrl+V.\n"
-               "Columnas: Norte, Este, Huso y Datum (WGS84 o 1984, PSAD56 o 1956, SAD69 o 1969).")
+               "Columnas: Nombre (opcional), Norte, Este, Huso y Datum (WGS84 o 1984, PSAD56 o 1956, SAD69 o 1969).\n"
+               "El nombre solo se usa al exportar a CSV (QGIS) o KMZ (Google Earth).")
 TEXTO_TECLAS = "Doble clic o F2 edita · Enter baja · Tab avanza · Supr borra · Ctrl+V pega · Ctrl+C copia resultados"
 TEXTO_SALIDA = "Cada fila trae su datum de entrada; aquí eliges solo el de salida."
 
@@ -34,10 +39,10 @@ def _plural(n: int, singular: str, plural: str) -> str:
 
 
 class Fila:
-    __slots__ = ("norte", "este", "huso", "datum", "res")
+    __slots__ = ("nombre", "norte", "este", "huso", "datum", "res")
 
     def __init__(self):
-        self.norte = self.este = self.huso = self.datum = ""
+        self.nombre = self.norte = self.este = self.huso = self.datum = ""
         self.res: ResultadoFila | None = None
 
     def vacia(self) -> bool:
@@ -130,11 +135,18 @@ class TabMasiva(ttk.Frame):
         self.b_ajustes.pack(side="left")
         self.b_convertir = K.boton(fa, "Convertir", self.convertir_todo, "Principal.TButton")
         self.b_copiar = K.boton(fa, "Copiar resultados", self.copiar_resultados, "Secundario.TButton", icono="copiar")
+        self.b_kmz = K.boton(fa, "Exportar KMZ", self.exportar_kmz, "Secundario.TButton")
+        self.b_csv = K.boton(fa, "Exportar CSV", self.exportar_csv, "Secundario.TButton")
         self.b_limpiar = K.boton(fa, "Limpiar", self.limpiar, "Secundario.TButton")
         self.b_convertir.pack(side="right")
         self.b_copiar.pack(side="right", padx=(0, sc))
+        self.b_csv.pack(side="right", padx=(0, sc))
+        self.b_kmz.pack(side="right", padx=(0, sc))
         self.b_limpiar.pack(side="right", padx=(0, sc))
-        self.b_limpiar.lower(self.b_copiar)  # tabulación: Ajustes, Limpiar, Copiar resultados, Convertir
+        # tabulación: Ajustes, Limpiar, Exportar KMZ, Exportar CSV, Copiar resultados, Convertir
+        self.b_limpiar.lower(self.b_kmz)
+        self.b_kmz.lower(self.b_csv)
+        self.b_csv.lower(self.b_copiar)
         self.b_copiar.lower(self.b_convertir)
 
         self.tree.bind("<Double-1>", self._doble_clic)
@@ -185,7 +197,7 @@ class TabMasiva(ttk.Frame):
         op = self.app.op
         r = textos_fila(f.res, "utm", op.decimales_utm, op.decimales_grados, op.separador_decimal)
         estado = "" if f.res is None else f"{SIMBOLO[f.res.nivel]} {f.res.estado}"
-        return (i + 1, f.norte, f.este, f.huso, f.datum, *r, estado)
+        return (i + 1, f.nombre, f.norte, f.este, f.huso, f.datum, *r, estado)
 
     def _pintar_fila(self, i: int) -> None:
         self.tree.item(str(i), values=self._valores(i), tags=self._tags(i, self.filas[i]))
@@ -238,7 +250,7 @@ class TabMasiva(ttk.Frame):
 
     def _encabezados(self) -> None:
         r1, r2, r3 = self._nombres_salida()
-        for c, t in zip(COLUMNAS, ("N°", "Norte", "Este", "Huso", "Datum", r1, r2, r3, "Estado")):
+        for c, t in zip(COLUMNAS, ("N°", "Nombre", "Norte", "Este", "Huso", "Datum", r1, r2, r3, "Estado")):
             self.tree.heading(c, text=t, anchor=self._ancho_columna(c))
 
     # ------------------------------------------------------------------ texto de ayuda con la cuadrícula vacía
@@ -383,13 +395,13 @@ class TabMasiva(ttk.Frame):
         for iid in self.tree.selection():
             i = int(iid)
             f = self.filas[i]
-            f.norte = f.este = f.huso = f.datum = ""
+            f.nombre = f.norte = f.este = f.huso = f.datum = ""
             self._convertir_fila(i)
         self._resumen()
 
     # ------------------------------------------------------------------ portapapeles
     def pegar(self, texto: str | None = None, desde: int | None = None) -> int:
-        """Pega filas (Norte, Este, Huso, Datum) desde el portapapeles (o ``texto``) a partir de la fila
+        """Pega filas ([Nombre,] Norte, Este, Huso, Datum) desde el portapapeles (o ``texto``) a partir de la fila
         seleccionada."""
         self._cerrar_editor(guardar=True)
         if texto is None:
@@ -409,7 +421,7 @@ class TabMasiva(ttk.Frame):
             self._nueva_fila()
         for k, p in enumerate(filas):
             f = self.filas[desde + k]
-            f.norte, f.este, f.huso, f.datum = p.norte, p.este, p.huso, p.datum
+            f.nombre, f.norte, f.este, f.huso, f.datum = p.nombre, p.norte, p.este, p.huso, p.datum
             self._convertir_fila(desde + k)
         self._resumen()
         self.tree.see(str(desde + len(filas) - 1))
@@ -440,6 +452,64 @@ class TabMasiva(ttk.Frame):
             self.app.estado_temporal("Resultados copiados al portapapeles")
         else:
             self.app.estado_temporal("No hay resultados para copiar", tipo="aviso")
+
+    # ------------------------------------------------------------------ exportar
+    def puntos_exportables(self) -> tuple[list, int]:
+        """Puntos de las filas convertidas (ok o aviso) y cuántas filas con datos se omiten (con error)."""
+        puntos, omitidas = [], 0
+        for i, f in enumerate(self.filas):
+            if f.vacia():
+                continue
+            if f.res is None or f.res.resultado is None:
+                omitidas += 1
+            else:
+                puntos.append(punto_desde_resultado(f.nombre, i + 1, f.res.resultado))
+        return puntos, omitidas
+
+    def _destino_exportar(self, ext: str, titulo: str, tipo: str) -> str:
+        carpeta = self.app.op.ultimas.get(CARPETA_EXPORTAR) or None
+        ruta = filedialog.asksaveasfilename(parent=self, title=titulo, initialdir=carpeta, initialfile=f"puntos{ext}",
+                                            defaultextension=ext, filetypes=[(tipo, f"*{ext}")])
+        if ruta:
+            self.app.op.ultimas[CARPETA_EXPORTAR] = str(Path(ruta).parent)
+            self.app.guardar_opciones()
+        return ruta
+
+    def _exportar(self, ext: str, ruta: str | None) -> None:
+        self._cerrar_editor(guardar=True)
+        puntos, omitidas = self.puntos_exportables()
+        if not puntos:
+            self.app.mensaje("No hay puntos convertidos para exportar", "aviso", temporal=True)
+            return
+        if ext == ".kmz" and self.panel.datum != "SIRGAS":
+            self.app.mensaje("El KMZ se crea solo con datum de salida WGS84: cámbialo arriba y vuelve a convertir",
+                             "aviso")
+            return
+        if ruta is None:
+            ruta = (self._destino_exportar(".csv", "Exportar CSV para QGIS como", "csv") if ext == ".csv" else
+                    self._destino_exportar(".kmz", "Exportar KMZ para Google Earth como", "KMZ"))
+            if not ruta:
+                return
+        try:
+            if ext == ".csv":
+                escribir_csv_qgis(ruta, puntos, self.app.op.decimales_utm)
+            else:
+                escribir_kmz(ruta, puntos)
+        except OSError as e:
+            self.app.mensaje(f"No se pudo guardar {Path(ruta).name}: {e.strerror or e}. ¿Está abierto en otro programa?",
+                             "error")
+            return
+        partes = [f"{_plural(len(puntos), 'punto exportado', 'puntos exportados')} en {Path(ruta).name}"]
+        if omitidas:
+            partes.append(f"{_plural(omitidas, 'fila omitida', 'filas omitidas')} por error")
+        aviso = resumen_husos(puntos) if ext == ".csv" else None
+        self.app.mensaje(" · ".join(partes) + (f" · {aviso}" if aviso else ""), "aviso" if aviso or omitidas else "ok")
+
+    def exportar_csv(self, ruta: str | None = None) -> None:
+        self._exportar(".csv", ruta)
+
+    def exportar_kmz(self, ruta: str | None = None) -> None:
+        self._exportar(".kmz", ruta)
 
     def limpiar(self) -> None:
         self._cerrar_editor(guardar=False)

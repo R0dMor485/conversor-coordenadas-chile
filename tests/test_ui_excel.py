@@ -89,17 +89,19 @@ def test_pestana_excel_solo_utm_y_defaults(app, tmp_path):
     assert set(cfg.columnas) == {"norte", "este", "zona"}
 
 
-def test_pestana_excel_no_ofrece_el_datum_de_entrada_como_salida(app):
+def test_pestana_excel_ofrece_todos_los_datums_de_salida_tambien_el_de_entrada(app):
+    """WGS84 -> WGS84 se permite (p. ej. para exportar un KMZ de puntos que ya están en WGS84)."""
     from coordenadas.ui.comun import CLAVE_POR_ETIQUETA
 
     t = app.tabs[2]
     claves = lambda: [CLAVE_POR_ETIQUETA[v] for v in t.panel.cb_datum.cget("values")]  # noqa: E731
-    assert claves() == ["SIRGAS", "SAD69"]  # entrada fija PSAD56
-    t.v_datum_in.set("WGS84 / SIRGAS")  # igual a la salida actual: la salida se mueve
-    assert t.panel.v_datum.get() == "PSAD56" and claves() == ["PSAD56", "SAD69"]
-    assert app.estado.mensaje == "Datum de salida cambiado a PSAD56"
-    t.v_datum_modo.set("columna")  # con datum por columna no se excluye nada
-    assert claves() == ["SIRGAS", "PSAD56", "SAD69"]
+    todos = ["SIRGAS", "PSAD56", "SAD69"]
+    assert claves() == todos
+    t.v_datum_in.set("WGS84 / SIRGAS")
+    t.panel.v_datum.set("WGS84 / SIRGAS")
+    assert t.panel.datum == "SIRGAS" and claves() == todos
+    t.v_datum_modo.set("columna")
+    assert claves() == todos
 
 
 def test_pestana_excel_errores_de_configuracion(app, tmp_path):
