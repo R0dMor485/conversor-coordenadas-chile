@@ -81,21 +81,23 @@ def test_ventana_base(app):
 
 
 def test_geometria_se_recuerda(raiz_tk, tmp_path):
-    from coordenadas.ui.app import App
+    from coordenadas.ui.app import App, area_trabajo
 
     top = tk.Toplevel(raiz_tk)
     top.withdraw()
     a = App(top, ruta_config=tmp_path / "config.json")
-    top.geometry(f"{tema.u(900)}x{tema.u(740)}+60+50")
+    _, _, aw, ah = area_trabajo(top)
+    tam = f"{min(tema.u(900), aw)}x{min(tema.u(740), ah)}"  # la aplicación no pasa del área de trabajo (p. ej. 1024x768)
+    top.geometry(f"{tam}+60+50")
     top.update_idletasks()
     a.cerrar()
     datos = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
-    assert datos["ultimas"]["ventana"].startswith(f"{tema.u(900)}x{tema.u(740)}")
+    assert datos["ultimas"]["ventana"].startswith(tam)
     top = tk.Toplevel(raiz_tk)
     top.withdraw()
     App(top, ruta_config=tmp_path / "config.json")
     top.update_idletasks()
-    assert top.geometry().startswith(f"{tema.u(900)}x{tema.u(740)}")
+    assert top.geometry().startswith(tam)
     top.destroy()
 
 
